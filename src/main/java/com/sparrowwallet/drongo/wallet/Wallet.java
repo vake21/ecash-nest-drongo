@@ -1,5 +1,6 @@
 package com.sparrowwallet.drongo.wallet;
 
+import com.sparrowwallet.drongo.drivechain.Drivechain;
 import com.sparrowwallet.drongo.drivechain.DepositPayment;
 import com.sparrowwallet.drongo.drivechain.Treasury;
 import com.sparrowwallet.drongo.*;
@@ -699,17 +700,20 @@ public class Wallet extends Persistable implements Comparable<Wallet> {
             index = current.getIndex() + 1;
         }
 
-        if(index >= node.getChildren().size()) {
-            node.fillToIndex(this, index);
-        }
-
-        for(WalletNode childNode : node.getChildren()) {
-            if(childNode.getIndex() == index) {
-                return childNode;
+        while(true) {
+            if(index >= node.getChildren().size()) {
+                node.fillToIndex(this, index);
             }
-        }
 
-        throw new IllegalStateException("Could not fill nodes to index " + index);
+            int freshIndex = index;
+            WalletNode freshNode = node.getChildren().stream().filter(childNode -> childNode.getIndex() == freshIndex).findFirst()
+                    .orElseThrow(() -> new IllegalStateException("Could not fill nodes to index " + freshIndex));
+            if(keyPurpose != KeyPurpose.RECEIVE || !Drivechain.isWithdrawalLabel(freshNode.getLabel())) {
+                return freshNode;
+            }
+
+            index++;
+        }
     }
 
     public ECKey getPubKey(WalletNode node) {

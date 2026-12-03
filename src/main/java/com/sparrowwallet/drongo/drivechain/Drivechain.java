@@ -23,6 +23,9 @@ public class Drivechain {
     private static final Map<Integer, String> NAMES = Map.of(8, "Solana", 9, "Thunder", 24, "Elements+", 46, "Flush", 47, "Shuttle",
             88, "Sidepot", 98, "zSide", 130, "FreeBank", 131, "Tally");
 
+    //Labels an address given to a sidechain, which is not seen to be used until the withdrawal is paid weeks later
+    public static final String WITHDRAWAL_LABEL = "Sidechain withdrawal";
+
     private Drivechain() {
     }
 
@@ -45,6 +48,10 @@ public class Drivechain {
 
     public static boolean isTreasury(Script script) {
         return getSlot(script).isPresent();
+    }
+
+    public static boolean isWithdrawalLabel(String label) {
+        return label != null && label.startsWith(WITHDRAWAL_LABEL);
     }
 
     public static String getName(int slot) {
