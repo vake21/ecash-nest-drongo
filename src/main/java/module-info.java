@@ -1,3 +1,4 @@
+// Modified from the original for Swamp Wallet, 2026. See NOTICE.
 open module com.sparrowwallet.drongo {
     requires org.bouncycastle.provider;
     requires org.bouncycastle.pg;

@@ -1,0 +1,6 @@
+drongo for Swamp Wallet
+Copyright 2026 the Swamp Wallet contributors
+
+This is a modified version of drongo (https://github.com/sparrowwallet/drongo) by Craig Raw and contributors,
+licensed under the Apache License, Version 2.0 (see LICENSE). The changes adapt it to the eCash (ECX) chain and add
+drivechain deposits. Files changed from the original say so at the top; the git history records every change.
