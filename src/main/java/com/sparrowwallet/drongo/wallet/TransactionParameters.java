@@ -1,6 +1,7 @@
 package com.sparrowwallet.drongo.wallet;
 
 import com.sparrowwallet.drongo.address.Address;
+import com.sparrowwallet.drongo.drivechain.DepositPayment;
 import com.sparrowwallet.drongo.protocol.Transaction;
 
 import java.util.List;
@@ -10,6 +11,23 @@ import java.util.Set;
 public record TransactionParameters(List<UtxoSelector> utxoSelectors, List<TxoFilter> txoFilters, List<Payment> payments, List<byte[]> opReturns,
                                     Set<WalletNode> excludedChangeNodes, double feeRate, double longTermFeeRate, double minRelayFeeRate, Long fee,
                                     Integer currentBlockHeight, boolean groupByAddress, boolean includeMempoolOutputs, boolean allowRbf) {
+
+    public TransactionParameters {
+        if(payments.stream().anyMatch(payment -> payment instanceof DepositPayment) && (payments.size() != 1 || opReturns.size() != 1)) {
+            //The OP_RETURN must directly follow the treasury output
+            throw new IllegalArgumentException("A drivechain deposit must be the only payment, with a single OP_RETURN");
+        }
+    }
+
+    public static TransactionParameters forDeposit(DepositPayment payment, List<UtxoSelector> utxoSelectors, List<TxoFilter> txoFilters, double feeRate, double longTermFeeRate,
+                                                   double minRelayFeeRate, Integer currentBlockHeight, boolean groupByAddress, boolean includeMempoolOutputs) {
+        return new TransactionParameters(utxoSelectors, txoFilters, List.of(payment), List.of(payment.getDepositAddress().getPayload()), Set.of(), feeRate, longTermFeeRate,
+                minRelayFeeRate, null, currentBlockHeight, groupByAddress, includeMempoolOutputs, false);
+    }
+
+    public DepositPayment getDepositPayment() {
+        return !payments.isEmpty() && payments.getFirst() instanceof DepositPayment depositPayment ? depositPayment : null;
+    }
 
     public boolean containsSendMaxPayment() {
         return payments.stream().anyMatch(Payment::isSendMax);

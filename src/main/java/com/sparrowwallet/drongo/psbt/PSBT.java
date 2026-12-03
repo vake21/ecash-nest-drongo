@@ -4,6 +4,8 @@ import com.sparrowwallet.drongo.ExtendedKey;
 import com.sparrowwallet.drongo.KeyDerivation;
 import com.sparrowwallet.drongo.Utils;
 import com.sparrowwallet.drongo.crypto.ECKey;
+import com.sparrowwallet.drongo.drivechain.DepositPayment;
+import com.sparrowwallet.drongo.drivechain.Treasury;
 import com.sparrowwallet.drongo.policy.PolicyType;
 import com.sparrowwallet.drongo.protocol.*;
 import com.sparrowwallet.drongo.silentpayments.*;
@@ -124,7 +126,9 @@ public class PSBT {
 
         //Shuffle outputs so change outputs are less obvious
         SecureRandom random = new SecureRandom();
-        for(int i = transaction.getOutputs().size() - 1; i > 0; i--) {
+        DepositPayment depositPayment = walletTransaction.getPayments().stream().filter(payment -> payment instanceof DepositPayment).map(payment -> (DepositPayment)payment).findFirst().orElse(null);
+        //The outputs of a drivechain deposit keep their order, as the OP_RETURN must directly follow the treasury
+        for(int i = depositPayment == null ? transaction.getOutputs().size() - 1 : 0; i > 0; i--) {
             int j = random.nextInt(i + 1);
             transaction.swapOutputs(i, j);
             Collections.swap(walletTransactionOutputs, i, j);
@@ -180,6 +184,13 @@ public class PSBT {
             PSBTInput psbtInput = new PSBTInput(this, signingWallet.getScriptType(), inputIndex, utxo, utxoIndex, txInput.getSequenceNumber(),
                     redeemScript, witnessScript, derivedPublicKeys, Collections.emptyMap(), tapInternalKey, alwaysIncludeNonWitnessTx, silentPaymentsTweak, spSpendDerivations);
             psbtInputs.add(psbtInput);
+        }
+
+        if(depositPayment != null && depositPayment.getTreasury() != null) {
+            Treasury treasury = depositPayment.getTreasury();
+            TransactionInput txInput = walletTransaction.getTransaction().getInputs().get(inputIndex);
+            psbtInputs.add(new PSBTInput(this, null, inputIndex, treasury.transaction(), treasury.index(), txInput.getSequenceNumber(),
+                    null, null, Collections.emptyMap(), Collections.emptyMap(), null, false, null, Collections.emptyMap()));
         }
 
         for(int outputIndex = 0; outputIndex < walletTransactionOutputs.size(); outputIndex++) {

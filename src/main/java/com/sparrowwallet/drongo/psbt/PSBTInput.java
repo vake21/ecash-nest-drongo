@@ -1,5 +1,6 @@
 package com.sparrowwallet.drongo.psbt;
 
+import com.sparrowwallet.drongo.drivechain.Drivechain;
 import com.sparrowwallet.drongo.KeyDerivation;
 import com.sparrowwallet.drongo.Utils;
 import com.sparrowwallet.drongo.crypto.ECKey;
@@ -878,7 +879,18 @@ public class PSBTInput {
         this.silentPaymentsTweak = silentPaymentsTweak;
     }
 
+    /**
+     * @return true if this spends a drivechain treasury, which needs no signature
+     */
+    public boolean isTreasury() {
+        return getUtxo() != null && Drivechain.isTreasury(getUtxo().getScript());
+    }
+
     public boolean isSigned() {
+        if(isTreasury()) {
+            return true;
+        }
+
         if(getTapKeyPathSignature() != null) {
             return true;
         } else if(!getPartialSignatures().isEmpty()) {
@@ -1062,6 +1074,13 @@ public class PSBTInput {
 
         if(getUtxo() == null) {
             throw new PSBTSignatureException("Input " + index + " is finalized, but provides no UTXO to verify its signatures against");
+        }
+
+        if(isTreasury()) {
+            if(getFinalScriptWitness() != null || (getFinalScriptSig() != null && getFinalScriptSig().getProgram().length > 0)) {
+                throw new PSBTSignatureException("Input " + index + " spends a drivechain treasury and must have an empty scriptSig and witness");
+            }
+            return Collections.emptyList();
         }
 
         //Check the script the finalized fields carry, since that is the one a copy applies. Where this input already holds its own, getSigningScript() prefers that

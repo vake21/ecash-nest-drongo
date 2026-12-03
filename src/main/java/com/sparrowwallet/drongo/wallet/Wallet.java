@@ -1,5 +1,7 @@
 package com.sparrowwallet.drongo.wallet;
 
+import com.sparrowwallet.drongo.drivechain.DepositPayment;
+import com.sparrowwallet.drongo.drivechain.Treasury;
 import com.sparrowwallet.drongo.*;
 import com.sparrowwallet.drongo.address.Address;
 import com.sparrowwallet.drongo.bip47.PaymentCode;
@@ -1106,6 +1108,9 @@ public class Wallet extends Persistable implements Comparable<Wallet> {
             selectedUtxoSets.forEach(selectedUtxos::putAll);
             long totalSelectedAmt = selectedUtxos.keySet().stream().mapToLong(BlockTransactionHashIndex::getValue).sum();
             int numSets = selectedUtxoSets.size();
+            if(numSets > 1 && params.getDepositPayment() != null) {
+                throw new IllegalArgumentException("A drivechain deposit cannot use more than one set of UTXOs");
+            }
             List<Payment> txPayments = new ArrayList<>(params.payments());
             List<WalletTransaction.Output> outputs = new ArrayList<>();
             Set<WalletNode> txExcludedChangeNodes = new HashSet<>(params.excludedChangeNodes());
@@ -1127,6 +1132,17 @@ public class Wallet extends Persistable implements Comparable<Wallet> {
 
             if(getScriptType() == P2TR && params.currentBlockHeight() != null && sequence != TransactionInput.SEQUENCE_RBF_DISABLED) {
                 applySequenceAntiFeeSniping(transaction, selectedUtxos, params.currentBlockHeight());
+            }
+
+            //A drivechain deposit also spends the sidechain's treasury, which is not a wallet UTXO and needs no signature
+            DepositPayment depositPayment = params.getDepositPayment();
+            if(depositPayment != null && depositPayment.getTreasury() != null) {
+                Treasury treasury = depositPayment.getTreasury();
+                TransactionInput treasuryInput = transaction.addInput(treasury.transaction().getTxId(), treasury.index(), new Script(new byte[0]));
+                treasuryInput.setSequenceNumber(sequence);
+                if(transaction.isSegwit()) {
+                    treasuryInput.setWitness(new TransactionWitness(transaction));
+                }
             }
 
             for(int i = 1; i < numSets; i += 2) {
@@ -1156,7 +1172,7 @@ public class Wallet extends Persistable implements Comparable<Wallet> {
                     TransactionOutput output = transaction.addOutput(payment.getAmount(), payment.getAddress());
                     outputs.add(new WalletTransaction.ConsolidationOutput(output, walletNodePayment, payment.getAmount()));
                 } else {
-                    TransactionOutput output = transaction.addOutput(payment.getAmount(), payment.getAddress());
+                    TransactionOutput output = transaction.addOutput(payment instanceof DepositPayment deposit ? deposit.getTreasuryValue() : payment.getAmount(), payment.getAddress());
                     outputs.add(new WalletTransaction.PaymentOutput(output, payment));
                 }
             }
@@ -1196,7 +1212,7 @@ public class Wallet extends Persistable implements Comparable<Wallet> {
             if(differenceAmt < noChangeFeeRequiredAmt) {
                 valueRequiredAmt = totalSelectedAmt + 1;
                 //If we haven't selected all UTXOs yet, don't require more than the max spendable amount
-                if(valueRequiredAmt > maxSpendableAmt && transaction.getInputs().size() < availableTxos.size()) {
+                if(valueRequiredAmt > maxSpendableAmt && selectedUtxos.size() < availableTxos.size()) {
                     valueRequiredAmt = maxSpendableAmt;
                 }
 
@@ -1691,7 +1707,7 @@ public class Wallet extends Persistable implements Comparable<Wallet> {
     }
 
     public boolean canSignAllInputs(PSBT psbt) {
-        return isValid() && getSigningNodes(psbt, false).size() == psbt.getPsbtInputs().size();
+        return isValid() && getSigningNodes(psbt, false).size() == psbt.getPsbtInputs().stream().filter(psbtInput -> !psbtInput.isTreasury()).count();
     }
 
     /**
@@ -2096,6 +2112,13 @@ public class Wallet extends Persistable implements Comparable<Wallet> {
             PSBTInput psbtInput = psbt.getPsbtInputs().get(i);
 
             if(psbtInput.isFinalized()) {
+                continue;
+            }
+
+            if(psbtInput.isTreasury()) {
+                //Nothing to sign, the input is final with an empty scriptSig
+                psbtInput.setFinalScriptSig(new Script(new byte[0]));
+                psbtInput.clearNonFinalFields();
                 continue;
             }
 
