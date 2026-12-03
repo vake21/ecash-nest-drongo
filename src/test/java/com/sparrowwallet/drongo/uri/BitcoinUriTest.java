@@ -19,7 +19,7 @@ public class BitcoinUriTest {
 
     @Test
     public void fallbackAddressIsPreferredOnlyWhereSilentPaymentsCannotBeSent() throws BitcoinURIParseException {
-        BitcoinURI bitcoinURI = new BitcoinURI("bitcoin:" + ADDRESS + "?sp=" + SP_ADDRESS);
+        BitcoinURI bitcoinURI = new BitcoinURI("ecx:" + ADDRESS + "?sp=" + SP_ADDRESS);
         Assertions.assertNotNull(bitcoinURI.getAddress());
         Assertions.assertNotNull(bitcoinURI.getSilentPaymentAddress());
 
@@ -38,7 +38,7 @@ public class BitcoinUriTest {
 
     @Test
     public void silentPaymentAddressIsTakenWithoutAFallback() throws BitcoinURIParseException {
-        BitcoinURI bitcoinURI = new BitcoinURI("bitcoin:?sp=" + SP_ADDRESS);
+        BitcoinURI bitcoinURI = new BitcoinURI("ecx:?sp=" + SP_ADDRESS);
         Assertions.assertNull(bitcoinURI.getAddress());
 
         //With nothing to fall back to, a wallet that cannot send silent payments is still given the silent payment address to refuse
@@ -60,7 +60,7 @@ public class BitcoinUriTest {
 
     @Test
     public void testSamourai() throws BitcoinURIParseException {
-        String uri = "bitcoin:BC1QT4NRM47695YWDG9N30N68JARMXRJNKFMR36994?amount=0,001";
+        String uri = "ecx:BC1QT4NRM47695YWDG9N30N68JARMXRJNKFMR36994?amount=0,001";
         BitcoinURI bitcoinURI = new BitcoinURI(uri);
 
         Assertions.assertEquals("BC1QT4NRM47695YWDG9N30N68JARMXRJNKFMR36994".toLowerCase(Locale.ROOT), bitcoinURI.getAddress().toString());
@@ -121,10 +121,10 @@ public class BitcoinUriTest {
     }
 
     private static BitcoinURI amountUri(String amount) throws BitcoinURIParseException {
-        return new BitcoinURI("bitcoin:" + ADDRESS + "?amount=" + amount);
+        return new BitcoinURI("ecx:" + ADDRESS + "?amount=" + amount);
     }
 
     private static BitcoinURI payjoinUri(String payjoinUrl) throws BitcoinURIParseException {
-        return new BitcoinURI("bitcoin:" + ADDRESS + "?pj=" + URLEncoder.encode(payjoinUrl, StandardCharsets.UTF_8));
+        return new BitcoinURI("ecx:" + ADDRESS + "?pj=" + URLEncoder.encode(payjoinUrl, StandardCharsets.UTF_8));
     }
 }

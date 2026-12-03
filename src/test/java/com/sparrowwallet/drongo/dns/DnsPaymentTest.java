@@ -21,12 +21,12 @@ public class DnsPaymentTest {
 
     @Test
     public void invalidNames() {
-        Assertions.assertTrue(DnsPayment.getHrn("bitcoin:bc1qwthe43xeuasklclq4kvhreluv3hu92rzej42js?x=y@pay.example.com").isEmpty());
+        Assertions.assertTrue(DnsPayment.getHrn("ecx:bc1qwthe43xeuasklclq4kvhreluv3hu92rzej42js?x=y@pay.example.com").isEmpty());
         Assertions.assertTrue(DnsPayment.getHrn("craig@sparrowwallet.com.").isEmpty());
         Assertions.assertTrue(DnsPayment.getHrn("cr aig@sparrowwallet.com").isEmpty());
         Assertions.assertTrue(DnsPayment.getHrn("craig@sparrowwallet").isEmpty());
         Assertions.assertTrue(DnsPayment.getHrn("a@b@sparrowwallet.com").isEmpty());
-        Assertions.assertThrows(IllegalArgumentException.class, () -> new DnsPaymentResolver("bitcoin:bc1qwthe43xeuasklclq4kvhreluv3hu92rzej42js?x=y@pay.example.com"));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> new DnsPaymentResolver("ecx:bc1qwthe43xeuasklclq4kvhreluv3hu92rzej42js?x=y@pay.example.com"));
     }
 
     @Test
@@ -37,20 +37,20 @@ public class DnsPaymentTest {
         String address = hrp.equals("sp") ? MAINNET_SP_ADDRESS : TESTNET_SP_ADDRESS;
         String otherAddress = hrp.equals("sp") ? TESTNET_SP_ADDRESS : MAINNET_SP_ADDRESS;
 
-        DnsPayment otherNetwork = getDnsPayment("bitcoin:?" + otherHrp + "=" + otherAddress);
+        DnsPayment otherNetwork = getDnsPayment("ecx:?" + otherHrp + "=" + otherAddress);
         Assertions.assertTrue(otherNetwork.hasOtherNetworkSilentPaymentAddress());
         Assertions.assertFalse(otherNetwork.hasMisplacedSilentPaymentAddress());
 
-        DnsPayment misplaced = getDnsPayment("bitcoin:?" + otherHrp + "=" + address);
+        DnsPayment misplaced = getDnsPayment("ecx:?" + otherHrp + "=" + address);
         Assertions.assertFalse(misplaced.hasOtherNetworkSilentPaymentAddress());
         Assertions.assertTrue(misplaced.hasMisplacedSilentPaymentAddress());
 
-        DnsPayment current = getDnsPayment("bitcoin:?" + hrp + "=" + address);
+        DnsPayment current = getDnsPayment("ecx:?" + hrp + "=" + address);
         Assertions.assertTrue(current.hasSilentPaymentAddress());
         Assertions.assertFalse(current.hasOtherNetworkSilentPaymentAddress());
         Assertions.assertFalse(current.hasMisplacedSilentPaymentAddress());
 
-        DnsPayment none = getDnsPayment("bitcoin:?label=x");
+        DnsPayment none = getDnsPayment("ecx:?label=x");
         Assertions.assertFalse(none.hasOtherNetworkSilentPaymentAddress());
         Assertions.assertFalse(none.hasMisplacedSilentPaymentAddress());
     }
