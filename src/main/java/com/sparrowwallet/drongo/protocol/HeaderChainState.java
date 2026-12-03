@@ -1,5 +1,6 @@
 package com.sparrowwallet.drongo.protocol;
 
+import com.sparrowwallet.drongo.EcxParams;
 import com.sparrowwallet.drongo.Network;
 import com.sparrowwallet.drongo.Utils;
 
@@ -15,6 +16,8 @@ import java.util.List;
  * On test networks (testnet, testnet4, regtest) the required-difficulty rule is relaxed to each header's own target (linkage, own proof of
  * work and median-time-past are still enforced), and chain work is the header count, following Electrum: their min-difficulty and BIP94 rules are not modelled.
  * Testnet5 has no min-difficulty rule and so is validated with the full rules; its BIP54 timestamp rules are not modelled.
+ * From EcxParams.FORK_HEIGHT the main chain follows the ECX rules instead: a fixed target at the fork block, then a dampened retarget every
+ * 288 blocks.
  * <p>
  * The median-time-past bound is only enforced once eleven headers have been added, because the eleven headers below the anchor are not
  * available to seed it. The first ten headers above an anchor are therefore accepted with any timestamp, including the header that opens a
@@ -32,6 +35,7 @@ public class HeaderChainState {
     private Sha256Hash hash;
     private long nextBits;                //the compact target the next header must claim, unless the next header begins a new period
     private long lastRetargetTime = NO_RETARGET_TIME;   //timestamp of the first header in the current difficulty period; set by the first header after the anchor
+    private long ecxWindowStartTime = NO_RETARGET_TIME; //timestamp the next ECX retarget measures from: the fork block, then the last header of the preceding interval
     private BigInteger chainWork;
     private final Deque<Long> recentTimes = new ArrayDeque<>(MEDIAN_TIME_SPAN);
 
@@ -74,6 +78,14 @@ public class HeaderChainState {
         if(height % RETARGET_INTERVAL == 0) {
             lastRetargetTime = header.getTime();
         }
+        if(EcxParams.isActive(height) && height % EcxParams.RETARGET_INTERVAL == 0) {
+            //The window shares the previous window's endpoint, without reaching below the fork. recentTimes still ends with the previous header here.
+            if(height == EcxParams.FORK_HEIGHT) {
+                ecxWindowStartTime = header.getTime();
+            } else if(!recentTimes.isEmpty()) {
+                ecxWindowStartTime = getLastTime();
+            }
+        }
         nextBits = header.getDifficultyTarget();
         chainWork = chainWork.add(isFullDifficultyRules() ? getWork(header.getDifficultyTarget()) : BigInteger.ONE);
         if(recentTimes.size() == MEDIAN_TIME_SPAN) {
@@ -86,8 +98,21 @@ public class HeaderChainState {
         if(!isFullDifficultyRules()) {
             return header.getDifficultyTarget();    //linkage and the header's own proof of work only; verifyProofOfWork() still enforces powLimit
         }
+        if(Network.get() == Network.MAINNET && height + 1 == EcxParams.FORK_HEIGHT) {
+            return EcxParams.FORK_BITS;
+        }
         if(height == anchorHeight) {
             return nextBits;    //the first header after the anchor is a period boundary whose target is the pinned bits; no period has been observed to retarget from
+        }
+        if(EcxParams.isActive(height + 1)) {
+            if((height + 1) % EcxParams.RETARGET_INTERVAL != 0) {
+                return nextBits;
+            }
+            if(ecxWindowStartTime == NO_RETARGET_TIME) {
+                throw new VerificationException("Cannot retarget at height " + (height + 1) + ": no ECX difficulty period has started since the anchor at height " + anchorHeight);
+            }
+
+            return calculateEcxNextWorkRequired(nextBits, ecxWindowStartTime, getLastTime());
         }
         if((height + 1) % RETARGET_INTERVAL == 0) {
             if(lastRetargetTime == NO_RETARGET_TIME) {
@@ -113,6 +138,15 @@ public class HeaderChainState {
         }
 
         return Utils.encodeCompactBits(newTarget);
+    }
+
+    /** The compact target following an ECX interval: (6 * old target + measured target) / 7, rounded once as the node does. */
+    public static long calculateEcxNextWorkRequired(long lastBits, long firstTime, long lastTime) {
+        long target = EcxParams.TARGET_TIMESPAN_SECS;
+        long timespan = Math.max(target / 4, Math.min(target * 4, lastTime - firstTime));
+        BigInteger newTarget = Utils.decodeCompactBits(lastBits).multiply(BigInteger.valueOf(6 * target + timespan)).divide(BigInteger.valueOf(7 * target));
+
+        return Utils.encodeCompactBits(newTarget.min(Network.get().getProofOfWorkLimit()));
     }
 
     /** Mainnet, signet and testnet5 follow the full retarget rules; testnet, testnet4 and regtest do not (see class javadoc). */
